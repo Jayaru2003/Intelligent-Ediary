@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Environment and tooling
+.env
+.env.*
+!.env.example
+.idea/
+.vscode/
+
+# Frontend / mobile tooling
+node_modules/
+dist/
+.dart_tool/
+.flutter-plugins*
+build/
+
+# Local databases and logs
+*.sqlite3
+*.log
