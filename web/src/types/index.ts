@@ -9,6 +9,24 @@ export interface AuthToken {
   user: User;
 }
 
+export interface Profile {
+  id: string;
+  email: string;
+  display_name: string;
+  plan_label: string;
+  theme: "light" | "dark";
+  daily_reminder: boolean;
+  ai_enabled: boolean;
+}
+
+export interface ProfileUpdate {
+  display_name?: string;
+  plan_label?: string;
+  theme?: "light" | "dark";
+  daily_reminder?: boolean;
+  ai_enabled?: boolean;
+}
+
 export interface DiaryEntry {
   id: string;
   user_id: string;
@@ -89,4 +107,101 @@ export interface MoodUpdate {
 export interface Credentials {
   email: string;
   password: string;
+}
+
+export interface MoodDayPoint {
+  day: string;
+  date: string;
+  score: number | null;
+  mood: string | null;
+  note: string | null;
+}
+
+export interface CurrentMoodSummary {
+  mood: string;
+  score: number;
+  note: string | null;
+  created_at: string;
+}
+
+export interface AIInsightSummary {
+  headline: string;
+  tip: string;
+  mood_change_percent: number | null;
+}
+
+export interface WeeklySummary {
+  narrative: string;
+  top_themes: string[];
+  dominant_sentiment: string;
+  entries_count: number;
+  checkins_count: number;
+  completed_tasks_count: number;
+}
+
+export interface NotificationItem {
+  id: string;
+  title: string;
+  message: string;
+  kind: "task" | "streak" | "insight";
+  created_at: string;
+}
+
+export interface DashboardSummary {
+  display_name: string;
+  total_entries: number;
+  entries_this_week: number;
+  writing_streak_days: number;
+  streak_delta: number;
+  current_mood: CurrentMoodSummary | null;
+  tasks_pending: number;
+  tasks_due_today: number;
+  tasks_completed: number;
+  mood_week: MoodDayPoint[];
+  ai_insight: AIInsightSummary;
+  weekly_summary: WeeklySummary;
+  notifications: NotificationItem[];
+}
+
+export interface StoredInsight {
+  id: string;
+  kind: string;
+  period: string;
+  content: string;
+  created_at: string;
+}
+
+export interface InsightsOverview {
+  summary: WeeklySummary;
+  ai_insight: AIInsightSummary;
+  mood_distribution: Record<number, number>;
+  sentiment_counts: Record<string, number>;
+  history: StoredInsight[];
+}
+
+export interface AssistantSourceRef {
+  kind: "entry" | "task" | "mood";
+  id: string;
+  title: string;
+  snippet: string;
+}
+
+export interface AssistantChatResponse {
+  reply: string;
+  suggestions: string[];
+  sources: AssistantSourceRef[];
+}
+
+export interface SearchResultItem {
+  kind: "entry" | "task" | "mood" | "insight";
+  id: string;
+  title: string;
+  snippet: string;
+  route: string;
+  created_at: string;
+}
+
+export interface SearchResponse {
+  query: string;
+  results: SearchResultItem[];
 }

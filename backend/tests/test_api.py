@@ -79,3 +79,59 @@ def test_client_id_owned_by_another_user_is_not_returned(client, auth_headers):
     assert first.status_code == 201
     assert collision.status_code == 409
     assert client.get("/entries", headers=headers).json() == []
+
+
+def test_dashboard_summary_profile_ai_and_search(client, auth_headers):
+    profile = client.get("/profile", headers=auth_headers)
+    assert profile.status_code == 200
+    assert profile.json()["display_name"] == "User"
+
+    updated_profile = client.put(
+        "/profile",
+        headers=auth_headers,
+        json={"display_name": "Sarah Ahmed", "theme": "dark"},
+    )
+    assert updated_profile.status_code == 200
+    assert updated_profile.json()["display_name"] == "Sarah Ahmed"
+    assert updated_profile.json()["theme"] == "dark"
+
+    entry = client.post(
+        "/entries",
+        headers=auth_headers,
+        json={"title": "A Peaceful Evening", "content": "Today was peaceful and I feel grateful for studying progress."},
+    )
+    assert entry.status_code == 201
+    assert entry.json()["sentiment_label"] in {"Calm", "Happy"}
+    assert entry.json()["sentiment_score"] is not None
+
+    task = client.post("/tasks", headers=auth_headers, json={"title": "Complete project report", "done": False})
+    assert task.status_code == 201
+
+    mood = client.post("/moods", headers=auth_headers, json={"score": 5, "mood": "Happy", "note": "Feeling great"})
+    assert mood.status_code == 201
+
+    summary = client.get("/dashboard/summary", headers=auth_headers)
+    assert summary.status_code == 200
+    data = summary.json()
+    assert data["display_name"] == "Sarah Ahmed"
+    assert data["total_entries"] == 1
+    assert data["writing_streak_days"] >= 1
+    assert data["tasks_pending"] == 1
+    assert len(data["mood_week"]) == 7
+    assert data["current_mood"]["score"] == 5
+
+    insights = client.get("/ai/insights", headers=auth_headers)
+    assert insights.status_code == 200
+    assert insights.json()["summary"]["entries_count"] == 1
+
+    refreshed = client.post("/ai/insights/refresh", headers=auth_headers)
+    assert refreshed.status_code == 201
+
+    chat = client.post("/ai/assistant", headers=auth_headers, json={"message": "How is my mood this week?"})
+    assert chat.status_code == 200
+    assert "reply" in chat.json() and len(chat.json()["reply"]) > 10
+
+    found = client.get("/search", params={"q": "Peaceful"}, headers=auth_headers)
+    assert found.status_code == 200
+    assert any(item["kind"] == "entry" for item in found.json()["results"])
+

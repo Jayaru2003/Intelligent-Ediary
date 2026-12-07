@@ -1,164 +1,519 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
-  BookHeart,
+  BarChart3,
   BookOpen,
+  Calendar,
   CalendarDays,
+  Check,
   CheckCircle2,
-  Clock3,
-  Flower2,
-  Heart,
+  CheckSquare,
+  Flame,
   Lightbulb,
-  ListTodo,
   Sparkles,
   TrendingUp,
-  Zap,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { getErrorMessage } from "../api/client";
-import { EmptyState, ErrorState, LoadingState, Panel } from "../components/Primitives";
-import { useEntries, useMoods, useTasks } from "../hooks/useRecords";
-import { formatDate, localDateKey, relativeDate } from "../utils/dates";
-import type { MoodRecord } from "../types";
+import { updateTask } from "../api/tasks";
+import {
+  AIRobotMascot,
+  DiaryThumbnail,
+  GoldenTrophyIllustration,
+  HeroLeftCharacter,
+  HeroRightFlora,
+} from "../components/Illustrations";
+import { EmptyState, ErrorState, LoadingState } from "../components/Primitives";
+import { recordKeys, useDashboardSummary, useEntries, useTasks } from "../hooks/useRecords";
+import type { DiaryTask, MoodDayPoint } from "../types";
+import { formatDate, relativeDate } from "../utils/dates";
 
-const moodFaces = ["😔", "😕", "😐", "🙂", "😊"];
-const moodWords = ["Rough", "Low", "Okay", "Good", "Great"];
+const SCORE_EMOJIS: Record<number, string> = {
+  1: "😢",
+  2: "😕",
+  3: "😐",
+  4: "😊",
+  5: "😍",
+};
 
-function mondayOf(date: Date) {
-  const result = new Date(date);
-  result.setHours(0, 0, 0, 0);
-  result.setDate(result.getDate() - ((result.getDay() + 6) % 7));
-  return result;
+const SENTIMENT_BADGE_STYLE: Record<string, { bg: string; emoji: string }> = {
+  Happy: { bg: "badge-happy", emoji: "😊" },
+  Excited: { bg: "badge-excited", emoji: "✨" },
+  Calm: { bg: "badge-calm", emoji: "🌿" },
+  Reflective: { bg: "badge-reflective", emoji: "💭" },
+  Low: { bg: "badge-low", emoji: "🌧️" },
+  Neutral: { bg: "badge-calm", emoji: "📝" },
+};
+
+function buildSmoothPath(coords: Array<{ x: number; y: number }>): string {
+  if (coords.length === 0) return "";
+  if (coords.length === 1) return `M ${coords[0].x} ${coords[0].y}`;
+  let d = `M ${coords[0].x} ${coords[0].y}`;
+  for (let i = 0; i < coords.length - 1; i++) {
+    const p0 = coords[Math.max(i - 1, 0)];
+    const p1 = coords[i];
+    const p2 = coords[i + 1];
+    const p3 = coords[Math.min(i + 2, coords.length - 1)];
+
+    const cp1x = p1.x + (p2.x - p0.x) / 6;
+    const cp1y = p1.y + (p2.y - p0.y) / 6;
+    const cp2x = p2.x - (p3.x - p1.x) / 6;
+    const cp2y = p2.y - (p3.y - p1.y) / 6;
+    d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+  }
+  return d;
 }
 
-function moodForDay(moods: MoodRecord[], date: Date) {
-  const key = localDateKey(date);
-  return moods
-    .filter((mood) => localDateKey(mood.created_at) === key)
-    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
+function dueBadgeClass(dueAt: string | null): string {
+  if (!dueAt) return "due-muted";
+  const label = relativeDate(dueAt).toLowerCase();
+  if (label === "today" || label === "overdue") return "due-today";
+  return "due-upcoming";
 }
 
 export function DashboardPage() {
+  const queryClient = useQueryClient();
+  const summaryQuery = useDashboardSummary();
   const entriesQuery = useEntries();
   const tasksQuery = useTasks();
-  const moodsQuery = useMoods();
-  const loading = entriesQuery.isPending || tasksQuery.isPending || moodsQuery.isPending;
-  const error = entriesQuery.error ?? tasksQuery.error ?? moodsQuery.error;
-  const entries = useMemo(
-    () => [...(entriesQuery.data ?? [])].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)),
+
+  const [hoveredDay, setHoveredDay] = useState<MoodDayPoint | null>(null);
+
+  const toggleTaskMutation = useMutation({
+    mutationFn: ({ id, done }: { id: string; done: boolean }) => updateTask(id, { done }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: recordKeys.tasks });
+      void queryClient.invalidateQueries({ queryKey: recordKeys.dashboard });
+    },
+  });
+
+  const recentEntries = useMemo(
+    () =>
+      [...(entriesQuery.data ?? [])]
+        .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+        .slice(0, 2),
     [entriesQuery.data],
   );
-  const allTasks = tasksQuery.data ?? [];
-  const openTasks = useMemo(
-    () => [...allTasks].filter((task) => !task.done).sort((a, b) => {
-      if (!a.due_at) return b.due_at ? 1 : Date.parse(b.created_at) - Date.parse(a.created_at);
-      if (!b.due_at) return -1;
-      return Date.parse(a.due_at) - Date.parse(b.due_at);
-    }),
-    [allTasks],
+
+  const upcomingTasks = useMemo(
+    () =>
+      [...(tasksQuery.data ?? [])]
+        .sort((a, b) => {
+          if (a.done !== b.done) return Number(a.done) - Number(b.done);
+          if (a.due_at && b.due_at) return Date.parse(a.due_at) - Date.parse(b.due_at);
+          if (a.due_at) return -1;
+          if (b.due_at) return 1;
+          return Date.parse(b.created_at) - Date.parse(a.created_at);
+        })
+        .slice(0, 3),
+    [tasksQuery.data],
   );
-  const moods = moodsQuery.data ?? [];
-  const now = new Date();
-  const weekStart = mondayOf(now);
-  const weekDays = Array.from({ length: 7 }, (_, index) => {
-    const date = new Date(weekStart);
-    date.setDate(weekStart.getDate() + index);
-    return { date, mood: moodForDay(moods, date) };
-  });
-  const todayMood = moodForDay(moods, now);
-  const averageMood = moods.length
-    ? Math.round(moods.reduce((sum, mood) => sum + mood.score, 0) / moods.length)
-    : 0;
-  const completion = allTasks.length ? Math.round((allTasks.filter((task) => task.done).length / allTasks.length) * 100) : 0;
-  const entryCountThisWeek = entries.filter((entry) => Date.parse(entry.created_at) >= weekStart.getTime()).length;
+
+  const loading = summaryQuery.isPending || entriesQuery.isPending || tasksQuery.isPending;
+  const error = summaryQuery.error ?? entriesQuery.error ?? tasksQuery.error;
 
   if (loading) return <LoadingState label="Gathering your daybook…" />;
-  if (error) {
+  if (error || !summaryQuery.data) {
     return (
       <ErrorState
-        message={getErrorMessage(error)}
+        message={error ? getErrorMessage(error) : "Could not load dashboard summary."}
         onRetry={() => {
+          void summaryQuery.refetch();
           void entriesQuery.refetch();
           void tasksQuery.refetch();
-          void moodsQuery.refetch();
         }}
       />
     );
   }
 
+  const summary = summaryQuery.data;
+  const now = new Date();
+  const firstName = (summary.display_name || "Friend").split(" ")[0];
+  const moodWeek = summary.mood_week;
+
+  // Compute SVG chart coordinates on a 640x190 plot
+  const plotLeft = 36;
+  const plotStep = 94;
+  const plotBottom = 162;
+  const scoreStep = 33;
+
+  const chartCoords = moodWeek.map((day, idx) => {
+    const score = day.score ?? 3;
+    return {
+      x: plotLeft + idx * plotStep,
+      y: plotBottom - (score - 1) * scoreStep,
+      hasData: day.score !== null,
+      day,
+    };
+  });
+
+  const linePath = buildSmoothPath(chartCoords.map(({ x, y }) => ({ x, y })));
+  const areaPath = `${linePath} L ${chartCoords[chartCoords.length - 1].x} ${plotBottom + 14} L ${chartCoords[0].x} ${plotBottom + 14} Z`;
+
+  const currentMoodLabel = summary.current_mood?.mood ?? "Check in";
+  const currentMoodEmoji = summary.current_mood
+    ? SCORE_EMOJIS[summary.current_mood.score] ?? "😊"
+    : "🙂";
+
+  async function handleToggleTask(task: DiaryTask) {
+    await toggleTaskMutation.mutateAsync({ id: task.id, done: !task.done });
+  }
+
   return (
     <div className="dashboard-page">
-      <section className="dash-welcome">
-        <div>
-          <p className="dash-eyebrow"><span />{formatDate(now.toISOString(), { weekday: "long", month: "long", day: "numeric" })}</p>
-          <h1>A fresh page, a new day <span>✦</span></h1>
-          <p className="dash-subtitle">Make a little room for yourself and notice how far you’ve come.</p>
+      {/* Hero Welcome Banner */}
+      <section className="dash-hero-banner">
+        <HeroLeftCharacter className="dash-hero-char" />
+        <HeroRightFlora className="dash-hero-flora" />
+        <div className="dash-hero-center">
+          <h1>
+            Welcome back, {firstName}! <span aria-hidden="true">👋</span>
+          </h1>
+          <p>Keep going! Your journey of self-discovery is amazing.</p>
         </div>
-        <Link className="dash-primary" to="/diary"><BookHeart size={17} /> New diary entry</Link>
-      </section>
-
-      <section className="dash-hero">
-        <div className="dash-hero-copy">
-          <p className="dash-kicker"><Sparkles size={14} /> A MOMENT FOR YOU</p>
-          <h2>“The secret of getting ahead<br className="hidden sm:block" /> is getting started.”</h2>
-          <p>Take a breath. Notice how far you’ve come.<br className="hidden sm:block" /> Your story is still being written.</p>
-          <Link to="/diary">Write today’s reflection <ArrowRight size={16} /></Link>
+        <div className="dash-date-pill">
+          <CalendarDays size={16} />
+          <span>
+            {formatDate(now.toISOString(), {
+              weekday: "short",
+              month: "short",
+              day: "numeric",
+              year: "numeric",
+            })}
+          </span>
         </div>
-        <div className="dash-landscape" aria-hidden="true"><i /><b /><span>✿</span><em>✦</em></div>
       </section>
 
-      <section className="dash-stats" aria-label="Your daybook at a glance">
-        <article className="dash-stat"><span className="dash-stat-icon lavender"><BookHeart size={18} /></span><strong>{entries.length}</strong><small>Diary entries</small><span className="dash-stat-foot">{entryCountThisWeek} this week</span></article>
-        <article className="dash-stat"><span className="dash-stat-icon peach"><Heart size={18} /></span><strong>{todayMood ? moodWords[todayMood.score - 1] ?? todayMood.mood : "—"} {todayMood && <span className="dash-emoji">{moodFaces[todayMood.score - 1]}</span>}</strong><small>Today’s mood</small><span className="dash-stat-foot">{todayMood ? "Thanks for checking in" : "A moment for yourself"}</span></article>
-        <article className="dash-stat"><span className="dash-stat-icon blue"><CheckCircle2 size={18} /></span><strong>{allTasks.filter((task) => task.done).length}<span className="dash-total">/{allTasks.length}</span></strong><small>Tasks completed</small><div className="dash-progress"><i style={{ width: `${completion}%` }} /></div></article>
-        <article className="dash-stat"><span className="dash-stat-icon mint"><Zap size={18} /></span><strong>{moods.length ? `${moods.length} check-in${moods.length === 1 ? "" : "s"}` : "Start today"}</strong><small>Mood check-ins</small><span className="dash-stat-foot">{averageMood ? `Average: ${moodWords[averageMood - 1].toLowerCase()}` : "Your feelings, over time"}</span></article>
+      {/* 4 KPI Stat Cards */}
+      <section className="dash-kpi-grid" aria-label="Your daybook at a glance">
+        <article className="dash-kpi-card">
+          <span className="kpi-icon kpi-purple">
+            <BookOpen size={22} />
+          </span>
+          <div className="kpi-body">
+            <strong>{summary.total_entries}</strong>
+            <small>Total Entries</small>
+            <span className="kpi-foot positive">
+              <TrendingUp size={13} /> +{summary.entries_this_week} this week
+            </span>
+          </div>
+        </article>
+
+        <article className="dash-kpi-card">
+          <span className="kpi-icon kpi-yellow" aria-hidden="true">
+            <span className="text-2xl leading-none">{currentMoodEmoji}</span>
+          </span>
+          <div className="kpi-body">
+            <strong>{currentMoodLabel}</strong>
+            <small>Current Mood</small>
+            <span className="kpi-foot muted">
+              {summary.current_mood
+                ? `Score ${summary.current_mood.score}/5`
+                : "Log your mood today"}
+            </span>
+          </div>
+        </article>
+
+        <article className="dash-kpi-card">
+          <span className="kpi-icon kpi-orange">
+            <Flame size={22} />
+          </span>
+          <div className="kpi-body">
+            <strong>
+              {summary.writing_streak_days}{" "}
+              {summary.writing_streak_days === 1 ? "Day" : "Days"}
+            </strong>
+            <small>Writing Streak</small>
+            <span className="kpi-foot positive">
+              {summary.streak_delta > 0 ? `↑ +${summary.streak_delta} today` : "Keep it going"}
+            </span>
+          </div>
+        </article>
+
+        <article className="dash-kpi-card">
+          <span className="kpi-icon kpi-mint">
+            <CheckCircle2 size={22} />
+          </span>
+          <div className="kpi-body">
+            <strong>{summary.tasks_pending}</strong>
+            <small>Tasks Pending</small>
+            <span className="kpi-foot amber">
+              → {summary.tasks_due_today} due today
+            </span>
+          </div>
+        </article>
       </section>
 
-      <section className="dash-grid">
-        <div className="dash-main-column">
-          <div className="dash-section-heading"><div><h2>Your week at a glance</h2><p>A little check-in with yourself</p></div><Link to="/mood">Mood history <ArrowRight size={15} /></Link></div>
-          <Panel className="dash-panel dash-mood-panel">
-            <div className="dash-panel-head"><div><strong>Your mood this week</strong><span>Notice the little things</span></div><span className="dash-week-label">This week</span></div>
-            <div className="dash-mood-week">
-              {weekDays.map(({ date, mood }) => (
-                <Link key={localDateKey(date)} to="/mood" className={`dash-mood-day ${localDateKey(date) === localDateKey(now) ? "today" : ""}`} aria-label={`${date.toLocaleDateString(undefined, { weekday: "long" })}${mood ? `, ${moodWords[mood.score - 1] ?? mood.mood}` : ", no mood check-in"}`}>
-                  <span>{date.toLocaleDateString(undefined, { weekday: "narrow" })}</span><b>{mood ? moodFaces[mood.score - 1] ?? "🙂" : "·"}</b><small>{date.getDate()}</small>
-                </Link>
-              ))}
+      {/* Middle Row: Mood Chart + AI Insights */}
+      <section className="dash-mid-grid">
+        <article className="dash-card dash-mood-card">
+          <div className="dash-card-header">
+            <div className="dash-card-title">
+              <BarChart3 size={20} className="title-accent" />
+              <h2>Your Mood This Week</h2>
             </div>
-            <div className="dash-mood-note"><span><Flower2 size={16} /></span><p><strong>{todayMood ? `You’re feeling ${moodWords[todayMood.score - 1]?.toLowerCase() ?? "present"}.` : "Make a small check-in."}</strong> {todayMood?.note || "Every feeling has a place here. Take a moment to notice what’s coming up."}</p></div>
-          </Panel>
+            <Link to="/mood" className="dash-pill-link">
+              View Details <ArrowRight size={14} />
+            </Link>
+          </div>
 
-          <div className="dash-section-heading dash-entry-heading"><div><h2>Recent diary entries</h2><p>Your thoughts, captured along the way</p></div><Link to="/diary">All entries <ArrowRight size={15} /></Link></div>
-          {entries.length === 0 ? (
-            <EmptyState icon={<BookOpen size={20} />} title="Your story starts with a sentence" description="Save a thought from today, however small." action={<Link to="/diary" className="font-semibold text-forest hover:underline">Write your first entry</Link>} />
-          ) : (
-            <div className="dash-entries">
-              {entries.slice(0, 3).map((entry, index) => (
-                <Link key={entry.id} to="/diary" className="dash-entry">
-                  <span className={`dash-entry-icon ${index % 2 ? "peach" : "lavender"}`}><BookOpen size={17} /></span>
-                  <span className="dash-entry-content"><small><Clock3 size={12} /> {relativeDate(entry.created_at)} · {formatDate(entry.created_at, { hour: "numeric", minute: "2-digit" })}</small><strong>{entry.title || "Untitled entry"}</strong><span>{entry.content}</span></span>
-                  <ArrowRight className="dash-entry-arrow" size={16} />
-                </Link>
-              ))}
+          <div className="mood-spline-wrap" role="img" aria-label="Mood chart for this week">
+            <div className="mood-y-axis" aria-hidden="true">
+              <span>5</span>
+              <span>4</span>
+              <span>3</span>
+              <span>2</span>
+              <span>1</span>
+            </div>
+
+            <div className="mood-plot-area">
+              <div className="mood-grid-lines" aria-hidden="true">
+                <span />
+                <span />
+                <span />
+                <span />
+                <span />
+              </div>
+
+              <svg viewBox="0 0 640 190" preserveAspectRatio="none" className="mood-svg">
+                <defs>
+                  <linearGradient id="moodAreaFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#9062F8" stopOpacity="0.30" />
+                    <stop offset="100%" stopColor="#9062F8" stopOpacity="0.02" />
+                  </linearGradient>
+                  <linearGradient id="moodStroke" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%" stopColor="#7C4CE8" />
+                    <stop offset="50%" stopColor="#9C65F3" />
+                    <stop offset="100%" stopColor="#6D3DE0" />
+                  </linearGradient>
+                </defs>
+
+                <path d={areaPath} fill="url(#moodAreaFill)" />
+                <path
+                  d={linePath}
+                  fill="none"
+                  stroke="url(#moodStroke)"
+                  strokeWidth="3.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+
+                {chartCoords.map(({ x, y, hasData, day }) => (
+                  <g
+                    key={day.date}
+                    className="mood-point-group"
+                    onMouseEnter={() => setHoveredDay(day)}
+                    onMouseLeave={() => setHoveredDay(null)}
+                  >
+                    <circle
+                      cx={x}
+                      cy={y}
+                      r={hasData ? 6.5 : 4.5}
+                      fill={hasData ? "#7444E6" : "#CFC2F5"}
+                      stroke="#FFFFFF"
+                      strokeWidth="2.5"
+                    />
+                    <text
+                      x={x}
+                      y={y - 16}
+                      textAnchor="middle"
+                      fontSize={hasData ? "22" : "15"}
+                      opacity={hasData ? 1 : 0.45}
+                    >
+                      {hasData && day.score ? SCORE_EMOJIS[day.score] : "•"}
+                    </text>
+                  </g>
+                ))}
+              </svg>
+
+              <div className="mood-x-axis">
+                {moodWeek.map((d) => (
+                  <span key={d.date}>{d.day}</span>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {hoveredDay && (
+            <div className="mood-hover-bar">
+              <strong>
+                {hoveredDay.day} ({hoveredDay.date}):
+              </strong>{" "}
+              {hoveredDay.score
+                ? `${hoveredDay.mood ?? "Checked in"} — ${hoveredDay.score}/5${hoveredDay.note ? ` · “${hoveredDay.note}”` : ""}`
+                : "No mood logged yet for this day."}
             </div>
           )}
-        </div>
+        </article>
 
-        <aside className="dash-side-column">
-          <Panel className="dash-panel dash-tasks-panel">
-            <div className="dash-panel-title"><div><h2>Today’s focus</h2><p>Make space for what matters</p></div><ListTodo size={19} /></div>
-            <div className="dash-task-progress-label"><span>{allTasks.filter((task) => task.done).length} of {allTasks.length} completed</span><b>{completion}%</b></div>
-            <div className="dash-progress"><i style={{ width: `${completion}%` }} /></div>
-            {openTasks.length ? <ul className="dash-task-list">{openTasks.slice(0, 4).map((task) => <li key={task.id}><span className="dash-task-dot" /><span><strong>{task.title}</strong>{task.due_at && <small>Due {relativeDate(task.due_at)}</small>}</span></li>)}</ul> : <p className="dash-no-tasks">Nothing waiting on you. Enjoy the breathing room.</p>}
-            <Link className="dash-add-task" to="/tasks">View your tasks <ArrowRight size={14} /></Link>
-          </Panel>
+        <article className="dash-card dash-ai-card">
+          <div className="dash-card-header">
+            <div className="dash-card-title">
+              <Sparkles size={20} className="text-amber-400" />
+              <h2>AI Insights</h2>
+            </div>
+            <Link to="/insights" className="dash-pill-link">
+              View All <ArrowRight size={14} />
+            </Link>
+          </div>
 
-          <div className="dash-ai-card"><div className="dash-ai-label"><Sparkles size={15} /> YOUR AI COMPANION</div><h2>A little insight<br />just for you.</h2><p>Notice patterns in your thoughts and turn reflections into meaningful growth.</p><span className="dash-ai-note">Coming in a later phase</span><Sparkles className="dash-ai-decoration" size={86} /></div>
+          <div className="ai-card-content">
+            <div className="ai-bot-wrap">
+              <AIRobotMascot className="h-44 w-32" />
+            </div>
 
-          <Panel className="dash-panel dash-reminders"><div className="dash-panel-title"><div><h2>Gentle reminders</h2><p>Small things to remember</p></div><span>✧</span></div><div className="dash-reminder"><span><TrendingUp size={16} /></span><p><strong>You’re showing up for yourself</strong><small>{entries.length ? `You’ve saved ${entries.length} ${entries.length === 1 ? "reflection" : "reflections"}. Each one counts.` : "Your first reflection can be just a sentence."}</small></p></div><div className="dash-reminder"><span><Lightbulb size={16} /></span><p><strong>Take it one day at a time</strong><small>Your diary and mood notes are here whenever you need them.</small></p></div></Panel>
-        </aside>
+            <div className="ai-bubbles">
+              <div className="ai-bubble-main">
+                <p>{summary.ai_insight.headline}</p>
+              </div>
+              <div className="ai-bubble-tip">
+                <Lightbulb size={20} className="shrink-0 text-amber-400" />
+                <p>{summary.ai_insight.tip} 💜</p>
+              </div>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      {/* Bottom Row: Upcoming Tasks | Recent Diary Entries | Your Weekly Summary */}
+      <section className="dash-bottom-grid">
+        {/* Upcoming Tasks */}
+        <article className="dash-card">
+          <div className="dash-card-header">
+            <div className="dash-card-title">
+              <CheckSquare size={19} className="title-accent" />
+              <h2>Upcoming Tasks</h2>
+            </div>
+            <Link to="/tasks" className="dash-pill-link">
+              View All <ArrowRight size={14} />
+            </Link>
+          </div>
+
+          {upcomingTasks.length === 0 ? (
+            <div className="mt-4">
+              <EmptyState
+                icon={<CheckSquare size={18} />}
+                title="All caught up"
+                description="Add a task whenever something needs your attention."
+                action={
+                  <Link to="/tasks" className="dash-pill-link">
+                    Add a task <ArrowRight size={13} />
+                  </Link>
+                }
+              />
+            </div>
+          ) : (
+            <ul className="dash-tasks-list">
+              {upcomingTasks.map((task) => (
+                <li key={task.id} className="dash-task-row">
+                  <button
+                    type="button"
+                    aria-label={
+                      task.done ? `Mark ${task.title} incomplete` : `Mark ${task.title} complete`
+                    }
+                    aria-pressed={task.done}
+                    disabled={toggleTaskMutation.isPending}
+                    onClick={() => void handleToggleTask(task)}
+                    className={`dash-task-check ${task.done ? "checked" : ""}`}
+                  >
+                    {task.done && <Check size={13} strokeWidth={3} />}
+                  </button>
+                  <Link
+                    to="/tasks"
+                    className={`dash-task-title ${task.done ? "done" : ""}`}
+                  >
+                    {task.title}
+                  </Link>
+                  {task.due_at && (
+                    <span className={`dash-task-due ${dueBadgeClass(task.due_at)}`}>
+                      {relativeDate(task.due_at)}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </article>
+
+        {/* Recent Diary Entries */}
+        <article className="dash-card">
+          <div className="dash-card-header">
+            <div className="dash-card-title">
+              <BookOpen size={19} className="title-accent" />
+              <h2>Recent Diary Entries</h2>
+            </div>
+            <Link to="/diary" className="dash-pill-link">
+              View All <ArrowRight size={14} />
+            </Link>
+          </div>
+
+          {recentEntries.length === 0 ? (
+            <div className="mt-4">
+              <EmptyState
+                icon={<BookOpen size={18} />}
+                title="Start with a sentence"
+                description="Capture a peaceful moment or highlight from today."
+                action={
+                  <Link to="/diary" className="dash-pill-link">
+                    Write entry <ArrowRight size={13} />
+                  </Link>
+                }
+              />
+            </div>
+          ) : (
+            <div className="dash-recent-entries">
+              {recentEntries.map((entry, idx) => {
+                const label = entry.sentiment_label || "Calm";
+                const badge = SENTIMENT_BADGE_STYLE[label] ?? SENTIMENT_BADGE_STYLE.Calm;
+                return (
+                  <Link key={entry.id} to="/diary" className="dash-diary-item">
+                    <div className="dash-diary-thumb">
+                      <DiaryThumbnail variant={idx + entry.title.length} />
+                    </div>
+                    <div className="dash-diary-info">
+                      <h3>{entry.title || "Untitled entry"}</h3>
+                      <p>{entry.content}</p>
+                      <div className="dash-diary-meta">
+                        <span className="dash-diary-date">
+                          <Calendar size={12} />
+                          {formatDate(entry.created_at, {
+                            month: "short",
+                            day: "numeric",
+                            year: "numeric",
+                          })}
+                        </span>
+                        <span className={`dash-sentiment-pill ${badge.bg}`}>
+                          {badge.emoji} {label}
+                        </span>
+                      </div>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </article>
+
+        {/* Your Weekly Summary */}
+        <article className="dash-card dash-summary-card">
+          <div className="dash-card-header">
+            <div className="dash-card-title">
+              <BarChart3 size={19} className="title-accent" />
+              <h2>Your Weekly Summary</h2>
+            </div>
+          </div>
+
+          <div className="dash-summary-body">
+            <p>{summary.weekly_summary.narrative}</p>
+            <GoldenTrophyIllustration className="h-28 w-28 shrink-0" />
+          </div>
+
+          <Link to="/insights" className="dash-summary-cta">
+            View Full Summary <ArrowRight size={15} />
+          </Link>
+        </article>
       </section>
     </div>
   );
