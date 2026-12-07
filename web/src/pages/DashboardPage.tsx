@@ -1,13 +1,43 @@
 import { useMemo } from "react";
-import { ArrowRight, BookOpen, CalendarDays, CheckSquare2, Clock3, Sparkles } from "lucide-react";
+import {
+  ArrowRight,
+  BookHeart,
+  BookOpen,
+  CalendarDays,
+  CheckCircle2,
+  Clock3,
+  Flower2,
+  Heart,
+  Lightbulb,
+  ListTodo,
+  Sparkles,
+  TrendingUp,
+  Zap,
+} from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { getErrorMessage } from "../api/client";
 import { EmptyState, ErrorState, LoadingState, Panel } from "../components/Primitives";
 import { useEntries, useMoods, useTasks } from "../hooks/useRecords";
 import { formatDate, localDateKey, relativeDate } from "../utils/dates";
+import type { MoodRecord } from "../types";
 
+const moodFaces = ["😔", "😕", "😐", "🙂", "😊"];
 const moodWords = ["Rough", "Low", "Okay", "Good", "Great"];
+
+function mondayOf(date: Date) {
+  const result = new Date(date);
+  result.setHours(0, 0, 0, 0);
+  result.setDate(result.getDate() - ((result.getDay() + 6) % 7));
+  return result;
+}
+
+function moodForDay(moods: MoodRecord[], date: Date) {
+  const key = localDateKey(date);
+  return moods
+    .filter((mood) => localDateKey(mood.created_at) === key)
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
+}
 
 export function DashboardPage() {
   const entriesQuery = useEntries();
@@ -15,34 +45,36 @@ export function DashboardPage() {
   const moodsQuery = useMoods();
   const loading = entriesQuery.isPending || tasksQuery.isPending || moodsQuery.isPending;
   const error = entriesQuery.error ?? tasksQuery.error ?? moodsQuery.error;
-
   const entries = useMemo(
-    () =>
-      [...(entriesQuery.data ?? [])].sort(
-        (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at),
-      ),
+    () => [...(entriesQuery.data ?? [])].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)),
     [entriesQuery.data],
   );
-  const tasks = useMemo(
-    () =>
-      [...(tasksQuery.data ?? [])]
-        .filter((task) => !task.done)
-        .sort((a, b) => {
-          if (!a.due_at) return b.due_at ? 1 : Date.parse(b.created_at) - Date.parse(a.created_at);
-          if (!b.due_at) return -1;
-          return Date.parse(a.due_at) - Date.parse(b.due_at);
-        }),
-    [tasksQuery.data],
+  const allTasks = tasksQuery.data ?? [];
+  const openTasks = useMemo(
+    () => [...allTasks].filter((task) => !task.done).sort((a, b) => {
+      if (!a.due_at) return b.due_at ? 1 : Date.parse(b.created_at) - Date.parse(a.created_at);
+      if (!b.due_at) return -1;
+      return Date.parse(a.due_at) - Date.parse(b.due_at);
+    }),
+    [allTasks],
   );
-  const todayMood = useMemo(() => {
-    const today = localDateKey(new Date());
-    return [...(moodsQuery.data ?? [])]
-      .filter((mood) => localDateKey(mood.created_at) === today)
-      .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
-  }, [moodsQuery.data]);
+  const moods = moodsQuery.data ?? [];
+  const now = new Date();
+  const weekStart = mondayOf(now);
+  const weekDays = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(weekStart);
+    date.setDate(weekStart.getDate() + index);
+    return { date, mood: moodForDay(moods, date) };
+  });
+  const todayMood = moodForDay(moods, now);
+  const averageMood = moods.length
+    ? Math.round(moods.reduce((sum, mood) => sum + mood.score, 0) / moods.length)
+    : 0;
+  const completion = allTasks.length ? Math.round((allTasks.filter((task) => task.done).length / allTasks.length) * 100) : 0;
+  const entryCountThisWeek = entries.filter((entry) => Date.parse(entry.created_at) >= weekStart.getTime()).length;
 
   if (loading) return <LoadingState label="Gathering your daybook…" />;
-  if (error)
+  if (error) {
     return (
       <ErrorState
         message={getErrorMessage(error)}
@@ -53,181 +85,81 @@ export function DashboardPage() {
         }}
       />
     );
+  }
 
   return (
-    <>
-      <section className="mb-8 grid gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(250px,0.7fr)]">
-        <div className="relative overflow-hidden rounded-[28px] bg-forest px-6 py-8 text-white sm:px-9 sm:py-10">
-          <div className="absolute -right-16 -bottom-24 h-72 w-72 rounded-full border border-white/10" />
-          <div className="relative max-w-xl">
-            <p className="mb-3 inline-flex items-center gap-2 text-xs font-bold tracking-[0.16em] text-terracotta-light uppercase">
-              <CalendarDays className="h-3.5 w-3.5" />
-              {formatDate(new Date().toISOString(), {
-                weekday: "long",
-                month: "long",
-                day: "numeric",
-              })}
-            </p>
-            <h1 className="font-display text-4xl leading-tight sm:text-5xl">
-              Make a little room for yourself.
-            </h1>
-            <p className="mt-4 max-w-md text-sm leading-6 text-white/70">
-              A note, a plan, a moment to check in. Start wherever you are.
-            </p>
-            <Link
-              to="/diary"
-              className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-bold text-forest transition hover:bg-cream"
-            >
-              Write in your diary <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
+    <div className="dashboard-page">
+      <section className="dash-welcome">
+        <div>
+          <p className="dash-eyebrow"><span />{formatDate(now.toISOString(), { weekday: "long", month: "long", day: "numeric" })}</p>
+          <h1>A fresh page, a new day <span>✦</span></h1>
+          <p className="dash-subtitle">Make a little room for yourself and notice how far you’ve come.</p>
         </div>
-        <Panel className="flex flex-col justify-between bg-[#fbf1e9]">
-          <div>
-            <p className="text-xs font-bold tracking-[0.14em] text-terracotta uppercase">
-              Today’s mood
-            </p>
-            {todayMood ? (
-              <div className="mt-5 flex items-center gap-4">
-                <div className="grid h-16 w-16 place-items-center rounded-[22px] bg-white font-display text-3xl text-forest">
-                  {todayMood.score}
-                </div>
-                <div>
-                  <p className="font-display text-2xl text-ink">
-                    {todayMood.mood ?? moodWords[todayMood.score - 1]}
-                  </p>
-                  <p className="mt-1 text-sm text-muted">A moment you made time for.</p>
-                </div>
-              </div>
-            ) : (
-              <div className="mt-7">
-                <p className="font-display text-2xl text-ink">How are you, really?</p>
-                <p className="mt-2 text-sm leading-6 text-muted">
-                  Take a breath and make a small check-in.
-                </p>
-              </div>
-            )}
-          </div>
-          <Link
-            to="/mood"
-            className="mt-7 inline-flex items-center gap-2 text-sm font-bold text-forest hover:underline"
-          >
-            {todayMood ? "View mood notes" : "Check in with yourself"}
-            <ArrowRight className="h-4 w-4" />
-          </Link>
-        </Panel>
+        <Link className="dash-primary" to="/diary"><BookHeart size={17} /> New diary entry</Link>
       </section>
 
-      <section className="grid gap-6 xl:grid-cols-[1.15fr_0.85fr]">
-        <div>
-          <div className="mb-4 flex items-end justify-between">
-            <div>
-              <p className="text-xs font-bold tracking-[0.14em] text-terracotta uppercase">
-                Your reflections
-              </p>
-              <h2 className="mt-1 font-display text-2xl text-ink">Latest entries</h2>
-            </div>
-            <Link
-              className="inline-flex items-center gap-1 text-sm font-semibold text-forest hover:underline"
-              to="/diary"
-            >
-              All entries <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
-          {entries.length === 0 ? (
-            <EmptyState
-              icon={<BookOpen className="h-5 w-5" />}
-              title="Your story starts with a sentence"
-              description="Save a thought from today, however small."
-              action={
-                <Link to="/diary" className="text-sm font-bold text-forest hover:underline">
-                  Write your first entry
+      <section className="dash-hero">
+        <div className="dash-hero-copy">
+          <p className="dash-kicker"><Sparkles size={14} /> A MOMENT FOR YOU</p>
+          <h2>“The secret of getting ahead<br className="hidden sm:block" /> is getting started.”</h2>
+          <p>Take a breath. Notice how far you’ve come.<br className="hidden sm:block" /> Your story is still being written.</p>
+          <Link to="/diary">Write today’s reflection <ArrowRight size={16} /></Link>
+        </div>
+        <div className="dash-landscape" aria-hidden="true"><i /><b /><span>✿</span><em>✦</em></div>
+      </section>
+
+      <section className="dash-stats" aria-label="Your daybook at a glance">
+        <article className="dash-stat"><span className="dash-stat-icon lavender"><BookHeart size={18} /></span><strong>{entries.length}</strong><small>Diary entries</small><span className="dash-stat-foot">{entryCountThisWeek} this week</span></article>
+        <article className="dash-stat"><span className="dash-stat-icon peach"><Heart size={18} /></span><strong>{todayMood ? moodWords[todayMood.score - 1] ?? todayMood.mood : "—"} {todayMood && <span className="dash-emoji">{moodFaces[todayMood.score - 1]}</span>}</strong><small>Today’s mood</small><span className="dash-stat-foot">{todayMood ? "Thanks for checking in" : "A moment for yourself"}</span></article>
+        <article className="dash-stat"><span className="dash-stat-icon blue"><CheckCircle2 size={18} /></span><strong>{allTasks.filter((task) => task.done).length}<span className="dash-total">/{allTasks.length}</span></strong><small>Tasks completed</small><div className="dash-progress"><i style={{ width: `${completion}%` }} /></div></article>
+        <article className="dash-stat"><span className="dash-stat-icon mint"><Zap size={18} /></span><strong>{moods.length ? `${moods.length} check-in${moods.length === 1 ? "" : "s"}` : "Start today"}</strong><small>Mood check-ins</small><span className="dash-stat-foot">{averageMood ? `Average: ${moodWords[averageMood - 1].toLowerCase()}` : "Your feelings, over time"}</span></article>
+      </section>
+
+      <section className="dash-grid">
+        <div className="dash-main-column">
+          <div className="dash-section-heading"><div><h2>Your week at a glance</h2><p>A little check-in with yourself</p></div><Link to="/mood">Mood history <ArrowRight size={15} /></Link></div>
+          <Panel className="dash-panel dash-mood-panel">
+            <div className="dash-panel-head"><div><strong>Your mood this week</strong><span>Notice the little things</span></div><span className="dash-week-label">This week</span></div>
+            <div className="dash-mood-week">
+              {weekDays.map(({ date, mood }) => (
+                <Link key={localDateKey(date)} to="/mood" className={`dash-mood-day ${localDateKey(date) === localDateKey(now) ? "today" : ""}`} aria-label={`${date.toLocaleDateString(undefined, { weekday: "long" })}${mood ? `, ${moodWords[mood.score - 1] ?? mood.mood}` : ", no mood check-in"}`}>
+                  <span>{date.toLocaleDateString(undefined, { weekday: "narrow" })}</span><b>{mood ? moodFaces[mood.score - 1] ?? "🙂" : "·"}</b><small>{date.getDate()}</small>
                 </Link>
-              }
-            />
+              ))}
+            </div>
+            <div className="dash-mood-note"><span><Flower2 size={16} /></span><p><strong>{todayMood ? `You’re feeling ${moodWords[todayMood.score - 1]?.toLowerCase() ?? "present"}.` : "Make a small check-in."}</strong> {todayMood?.note || "Every feeling has a place here. Take a moment to notice what’s coming up."}</p></div>
+          </Panel>
+
+          <div className="dash-section-heading dash-entry-heading"><div><h2>Recent diary entries</h2><p>Your thoughts, captured along the way</p></div><Link to="/diary">All entries <ArrowRight size={15} /></Link></div>
+          {entries.length === 0 ? (
+            <EmptyState icon={<BookOpen size={20} />} title="Your story starts with a sentence" description="Save a thought from today, however small." action={<Link to="/diary" className="font-semibold text-forest hover:underline">Write your first entry</Link>} />
           ) : (
-            <div className="space-y-3">
-              {entries.slice(0, 3).map((entry) => (
-                <Link key={entry.id} to="/diary" className="block">
-                  <Panel className="transition hover:border-forest/25 hover:shadow-md">
-                    <p className="inline-flex items-center gap-1.5 text-xs text-muted">
-                      <Clock3 className="h-3.5 w-3.5" />
-                      {relativeDate(entry.created_at)} ·{" "}
-                      {formatDate(entry.created_at, { hour: "numeric", minute: "2-digit" })}
-                    </p>
-                    <h3 className="mt-2 font-display text-xl text-ink">
-                      {entry.title || "Untitled entry"}
-                    </h3>
-                    <p className="mt-1 line-clamp-2 text-sm leading-6 text-muted">
-                      {entry.content}
-                    </p>
-                  </Panel>
+            <div className="dash-entries">
+              {entries.slice(0, 3).map((entry, index) => (
+                <Link key={entry.id} to="/diary" className="dash-entry">
+                  <span className={`dash-entry-icon ${index % 2 ? "peach" : "lavender"}`}><BookOpen size={17} /></span>
+                  <span className="dash-entry-content"><small><Clock3 size={12} /> {relativeDate(entry.created_at)} · {formatDate(entry.created_at, { hour: "numeric", minute: "2-digit" })}</small><strong>{entry.title || "Untitled entry"}</strong><span>{entry.content}</span></span>
+                  <ArrowRight className="dash-entry-arrow" size={16} />
                 </Link>
               ))}
             </div>
           )}
         </div>
-        <div className="space-y-6">
-          <div>
-            <div className="mb-4 flex items-end justify-between">
-              <div>
-                <p className="text-xs font-bold tracking-[0.14em] text-terracotta uppercase">
-                  Gentle momentum
-                </p>
-                <h2 className="mt-1 font-display text-2xl text-ink">Open tasks</h2>
-              </div>
-              <Link
-                className="inline-flex items-center gap-1 text-sm font-semibold text-forest hover:underline"
-                to="/tasks"
-              >
-                See list <ArrowRight className="h-4 w-4" />
-              </Link>
-            </div>
-            {tasks.length === 0 ? (
-              <Panel className="flex items-center gap-3 bg-sage/55">
-                <div className="grid h-10 w-10 place-items-center rounded-xl bg-white text-forest">
-                  <CheckSquare2 className="h-5 w-5" />
-                </div>
-                <div>
-                  <p className="font-semibold text-ink">Nothing waiting on you</p>
-                  <p className="mt-1 text-sm text-muted">Enjoy the breathing room.</p>
-                </div>
-              </Panel>
-            ) : (
-              <Panel className="p-3 sm:p-4">
-                <ul className="divide-y divide-line">
-                  {tasks.slice(0, 4).map((task) => (
-                    <li key={task.id} className="flex items-start gap-3 px-2 py-3">
-                      <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full border-2 border-terracotta" />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-ink">{task.title}</p>
-                        {task.due_at && (
-                          <p className="mt-1 text-xs text-muted">Due {relativeDate(task.due_at)}</p>
-                        )}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </Panel>
-            )}
-          </div>
-          <Panel className="relative overflow-hidden border-[#e4d9c8] bg-[#eee8dc]">
-            <div className="absolute -right-7 -bottom-9 text-[#d9cebd]">
-              <Sparkles className="h-28 w-28" strokeWidth={0.8} />
-            </div>
-            <div className="relative">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/75 px-2.5 py-1 text-[10px] font-bold tracking-[0.12em] text-terracotta uppercase">
-                <Sparkles className="h-3 w-3" /> On the horizon
-              </span>
-              <h3 className="mt-4 font-display text-xl text-ink">AI insights</h3>
-              <p className="mt-2 max-w-sm text-sm leading-6 text-muted">
-                A thoughtful look at patterns in your writing is planned for a future update.
-              </p>
-              <p className="mt-4 text-xs font-semibold text-muted">Coming in a later phase</p>
-            </div>
+
+        <aside className="dash-side-column">
+          <Panel className="dash-panel dash-tasks-panel">
+            <div className="dash-panel-title"><div><h2>Today’s focus</h2><p>Make space for what matters</p></div><ListTodo size={19} /></div>
+            <div className="dash-task-progress-label"><span>{allTasks.filter((task) => task.done).length} of {allTasks.length} completed</span><b>{completion}%</b></div>
+            <div className="dash-progress"><i style={{ width: `${completion}%` }} /></div>
+            {openTasks.length ? <ul className="dash-task-list">{openTasks.slice(0, 4).map((task) => <li key={task.id}><span className="dash-task-dot" /><span><strong>{task.title}</strong>{task.due_at && <small>Due {relativeDate(task.due_at)}</small>}</span></li>)}</ul> : <p className="dash-no-tasks">Nothing waiting on you. Enjoy the breathing room.</p>}
+            <Link className="dash-add-task" to="/tasks">View your tasks <ArrowRight size={14} /></Link>
           </Panel>
-        </div>
+
+          <div className="dash-ai-card"><div className="dash-ai-label"><Sparkles size={15} /> YOUR AI COMPANION</div><h2>A little insight<br />just for you.</h2><p>Notice patterns in your thoughts and turn reflections into meaningful growth.</p><span className="dash-ai-note">Coming in a later phase</span><Sparkles className="dash-ai-decoration" size={86} /></div>
+
+          <Panel className="dash-panel dash-reminders"><div className="dash-panel-title"><div><h2>Gentle reminders</h2><p>Small things to remember</p></div><span>✧</span></div><div className="dash-reminder"><span><TrendingUp size={16} /></span><p><strong>You’re showing up for yourself</strong><small>{entries.length ? `You’ve saved ${entries.length} ${entries.length === 1 ? "reflection" : "reflections"}. Each one counts.` : "Your first reflection can be just a sentence."}</small></p></div><div className="dash-reminder"><span><Lightbulb size={16} /></span><p><strong>Take it one day at a time</strong><small>Your diary and mood notes are here whenever you need them.</small></p></div></Panel>
+        </aside>
       </section>
-    </>
+    </div>
   );
 }
