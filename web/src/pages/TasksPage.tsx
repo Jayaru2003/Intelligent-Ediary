@@ -24,15 +24,24 @@ export function TasksPage() {
   const [editing, setEditing] = useState<DiaryTask | null>(null);
   const createMutation = useMutation({
     mutationFn: createTask,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: recordKeys.tasks }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: recordKeys.tasks });
+      void queryClient.invalidateQueries({ queryKey: recordKeys.dashboard });
+    },
   });
   const updateMutation = useMutation({
     mutationFn: ({ id, payload }: { id: string; payload: TaskUpdate }) => updateTask(id, payload),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: recordKeys.tasks }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: recordKeys.tasks });
+      void queryClient.invalidateQueries({ queryKey: recordKeys.dashboard });
+    },
   });
   const deleteMutation = useMutation({
     mutationFn: deleteTask,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: recordKeys.tasks }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: recordKeys.tasks });
+      void queryClient.invalidateQueries({ queryKey: recordKeys.dashboard });
+    },
   });
 
   const tasks = useMemo(

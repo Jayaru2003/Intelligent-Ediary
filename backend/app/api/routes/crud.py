@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from typing import Any, TypeVar
+from typing import Any, Callable, TypeVar
 
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel
@@ -12,7 +12,15 @@ from app.api.deps import CurrentUser, DbSession
 ModelT = TypeVar("ModelT", bound=DeclarativeBase)
 
 
-def build_crud_router(model: type[ModelT], create_schema: type[BaseModel], update_schema: type[BaseModel], read_schema: type[BaseModel], path: str, tag: str) -> APIRouter:
+def build_crud_router(
+    model: type[ModelT],
+    create_schema: type[BaseModel],
+    update_schema: type[BaseModel],
+    read_schema: type[BaseModel],
+    path: str,
+    tag: str,
+    on_before_save: Callable[[ModelT], None] | None = None,
+) -> APIRouter:
     router = APIRouter(prefix=f"/{path}", tags=[tag])
 
     @router.get("", response_model=list[read_schema])  # type: ignore[valid-type]
@@ -28,6 +36,8 @@ def build_crud_router(model: type[ModelT], create_schema: type[BaseModel], updat
         if existing is not None:
             return existing
         record = model(id=record_id, user_id=user.id, **values)
+        if on_before_save is not None:
+            on_before_save(record)
         db.add(record)
         try:
             db.commit()
@@ -53,6 +63,8 @@ def build_crud_router(model: type[ModelT], create_schema: type[BaseModel], updat
             raise HTTPException(status_code=404, detail="Record not found")
         for key, value in payload.model_dump(exclude_unset=True).items():
             setattr(record, key, value)
+        if on_before_save is not None:
+            on_before_save(record)
         record.version += 1
         record.updated_at = datetime.now(timezone.utc)
         db.commit()

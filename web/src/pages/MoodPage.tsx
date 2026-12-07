@@ -17,7 +17,11 @@ export function MoodPage() {
   const moodsQuery = useMoods();
   const createMutation = useMutation({
     mutationFn: createMood,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: recordKeys.moods }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: recordKeys.moods });
+      void queryClient.invalidateQueries({ queryKey: recordKeys.dashboard });
+      void queryClient.invalidateQueries({ queryKey: recordKeys.insights });
+    },
   });
   const moods = useMemo(
     () =>
