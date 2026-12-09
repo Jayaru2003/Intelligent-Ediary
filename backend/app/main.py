@@ -10,8 +10,20 @@ from app.schemas.task import TaskCreate, TaskRead, TaskUpdate
 from app.services.ai.analyzer import analyze_entry_sentiment
 
 
+MOOD_SENTIMENT_FALLBACK: dict[str, tuple[str, float]] = {
+    "Happy": ("Happy", 0.85),
+    "Calm": ("Calm", 0.78),
+    "Excited": ("Excited", 0.92),
+    "Stressed": ("Low", 0.32),
+    "Sad": ("Low", 0.22),
+    "Angry": ("Low", 0.25),
+}
+
+
 def _enrich_diary_entry(record: DiaryEntry) -> None:
     label, score = analyze_entry_sentiment(record.title, record.content)
+    if label == "Neutral" and record.mood and record.mood in MOOD_SENTIMENT_FALLBACK:
+        label, score = MOOD_SENTIMENT_FALLBACK[record.mood]
     record.sentiment_label = label
     record.sentiment_score = score
 

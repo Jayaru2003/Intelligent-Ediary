@@ -32,6 +32,12 @@ export interface DiaryEntry {
   user_id: string;
   title: string;
   content: string;
+  content_html: string | null;
+  mood: string | null;
+  tags: string[];
+  photo_data: string | null;
+  is_private: boolean;
+  is_draft: boolean;
   sentiment_label: string | null;
   sentiment_score: number | null;
   created_at: string;
@@ -44,17 +50,30 @@ export interface EntryCreate {
   id: string;
   title: string;
   content: string;
+  content_html?: string | null;
+  mood?: string | null;
+  tags?: string[];
+  photo_data?: string | null;
+  is_private?: boolean;
+  is_draft?: boolean;
 }
 
 export interface EntryUpdate {
   title?: string;
   content?: string;
+  content_html?: string | null;
+  mood?: string | null;
+  tags?: string[];
+  photo_data?: string | null;
+  is_private?: boolean;
+  is_draft?: boolean;
 }
 
 export interface DiaryTask {
   id: string;
   user_id: string;
   title: string;
+  kind?: "task" | "event";
   description: string | null;
   done: boolean;
   due_at: string | null;
@@ -67,6 +86,7 @@ export interface DiaryTask {
 export interface TaskCreate {
   id: string;
   title: string;
+  kind?: "task" | "event";
   description: string | null;
   done: boolean;
   due_at: string | null;
@@ -74,6 +94,7 @@ export interface TaskCreate {
 
 export interface TaskUpdate {
   title?: string;
+  kind?: "task" | "event";
   description?: string | null;
   done?: boolean;
   due_at?: string | null;

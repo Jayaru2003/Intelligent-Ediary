@@ -277,3 +277,83 @@ export function DiaryThumbnail({ variant = 0 }: { variant?: number }) {
     </svg>
   );
 }
+
+export function WriteStoryIllustration({ className = "w-40" }: { className?: string }) {
+  return (
+    <div className={`write-story-illustration ${className}`} aria-hidden="true">
+      <svg viewBox="0 0 180 155" fill="none" className="w-full h-auto">
+        <defs>
+          <linearGradient id="storyPageL" x1="20" y1="45" x2="90" y2="125" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#FFFFFF" />
+            <stop offset="100%" stopColor="#F2EBFF" />
+          </linearGradient>
+          <linearGradient id="storyPageR" x1="90" y1="45" x2="155" y2="125" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#FAF7FF" />
+            <stop offset="100%" stopColor="#E6DAFF" />
+          </linearGradient>
+          <linearGradient id="storyQuill" x1="100" y1="18" x2="150" y2="92" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#B892FF" />
+            <stop offset="55%" stopColor="#7C4CE8" />
+            <stop offset="100%" stopColor="#4C24B8" />
+          </linearGradient>
+        </defs>
+        {/* Soft aura behind notebook */}
+        <ellipse cx="92" cy="88" rx="68" ry="50" fill="#ECE2FF" opacity="0.55" />
+        {/* Floating heart & sparkles */}
+        <path
+          d="M72 28C72 22 63 22 63 28C63 34 72 40 72 40C72 40 81 34 81 28C81 22 72 22 72 28Z"
+          fill="#EFE5FF"
+          stroke="#9B75ED"
+          strokeWidth="2.2"
+        />
+        <path d="M51 35L53 40L58 42L53 44L51 49L49 44L44 42L49 40L51 35Z" fill="#C4A6FF" />
+        <circle cx="96" cy="24" r="2.5" fill="#B18DF8" />
+        {/* Book cover shadow */}
+        <path
+          d="M22 65L87 56L150 67L142 126L87 118L30 124L22 65Z"
+          fill="#6340BE"
+          opacity="0.22"
+        />
+        {/* Book cover */}
+        <path
+          d="M24 62L88 53L148 64L140 122L88 114L32 120L24 62Z"
+          fill="#7651D8"
+          stroke="#5935B8"
+          strokeWidth="2"
+          strokeLinejoin="round"
+        />
+        {/* Left page */}
+        <path
+          d="M30 58C48 53 68 53 88 59V112C68 107 48 107 35 113L30 58Z"
+          fill="url(#storyPageL)"
+          stroke="#D7C7FA"
+          strokeWidth="1.5"
+        />
+        {/* Right page */}
+        <path
+          d="M88 59C108 53 128 53 144 59L137 114C122 108 106 107 88 112V59Z"
+          fill="url(#storyPageR)"
+          stroke="#D7C7FA"
+          strokeWidth="1.5"
+        />
+        {/* Ruled lines */}
+        <path d="M40 71H77M41 80H77M42 89H75M43 98H72" stroke="#D7CAFA" strokeWidth="2" strokeLinecap="round" />
+        <path d="M97 71H132M97 80H130M97 89H128M97 98H120" stroke="#D7CAFA" strokeWidth="2" strokeLinecap="round" />
+        {/* Bookmark ribbon */}
+        <path d="M50 110V128L55 123L60 128V109" fill="#9E74F7" />
+        {/* Feather Quill Pen */}
+        <path
+          d="M150 14C131 18 116 33 111 55L106 86L111 85L118 66C132 61 146 47 151 28L142 32L150 14Z"
+          fill="url(#storyQuill)"
+        />
+        <path d="M104 89C113 67 127 42 146 21" stroke="#EDE4FF" strokeWidth="2" strokeLinecap="round" />
+        <path d="M119 52L133 47M124 41L139 36" stroke="#D9C5FF" strokeWidth="1.5" strokeLinecap="round" />
+      </svg>
+      <p className="write-story-caption">
+        Write your
+        <br />
+        story...
+      </p>
+    </div>
+  );
+}

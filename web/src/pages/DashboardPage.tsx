@@ -92,6 +92,7 @@ export function DashboardPage() {
   const recentEntries = useMemo(
     () =>
       [...(entriesQuery.data ?? [])]
+        .filter((e) => !e.is_draft)
         .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
         .slice(0, 2),
     [entriesQuery.data],
@@ -470,7 +471,15 @@ export function DashboardPage() {
                 return (
                   <Link key={entry.id} to="/diary" className="dash-diary-item">
                     <div className="dash-diary-thumb">
-                      <DiaryThumbnail variant={idx + entry.title.length} />
+                      {entry.photo_data ? (
+                        <img
+                          src={entry.photo_data}
+                          alt={entry.title || "Diary thumbnail"}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <DiaryThumbnail variant={idx + entry.title.length} />
+                      )}
                     </div>
                     <div className="dash-diary-info">
                       <h3>{entry.title || "Untitled entry"}</h3>

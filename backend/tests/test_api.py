@@ -135,3 +135,64 @@ def test_dashboard_summary_profile_ai_and_search(client, auth_headers):
     assert found.status_code == 200
     assert any(item["kind"] == "entry" for item in found.json()["results"])
 
+
+def test_rich_diary_entry_fields_drafts_and_tags_search(client, auth_headers):
+    draft = client.post(
+        "/entries",
+        headers=auth_headers,
+        json={
+            "title": "Work in Progress",
+            "content": "Drafting thoughts about university.",
+            "content_html": "<p><strong>Drafting</strong> thoughts about university.</p>",
+            "mood": "Calm",
+            "tags": [" #Study ", "study", "productivity"],
+            "is_private": True,
+            "is_draft": True,
+        },
+    )
+    assert draft.status_code == 201
+    draft_data = draft.json()
+    assert draft_data["is_draft"] is True
+    assert draft_data["is_private"] is True
+    assert draft_data["mood"] == "Calm"
+    assert draft_data["tags"] == ["Study", "productivity"]
+
+    # Drafts should not count toward published entries on dashboard
+    summary_before = client.get("/dashboard/summary", headers=auth_headers).json()
+    assert summary_before["total_entries"] == 0
+
+    # Publish the draft with a photo and public privacy
+    published = client.put(
+        f"/entries/{draft_data['id']}",
+        headers=auth_headers,
+        json={
+            "is_draft": False,
+            "is_private": False,
+            "mood": "Happy",
+            "photo_data": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+        },
+    )
+    assert published.status_code == 200
+    pub_data = published.json()
+    assert pub_data["is_draft"] is False
+    assert pub_data["is_private"] is False
+    assert pub_data["mood"] == "Happy"
+    assert pub_data["photo_data"].startswith("data:image/png;base64,")
+
+    summary_after = client.get("/dashboard/summary", headers=auth_headers).json()
+    assert summary_after["total_entries"] == 1
+
+    # Search by tag works
+    tag_search = client.get("/search", params={"q": "productivity"}, headers=auth_headers)
+    assert tag_search.status_code == 200
+    assert any(item["id"] == draft_data["id"] for item in tag_search.json()["results"])
+
+    # Invalid photo URL rejected
+    bad_photo = client.post(
+        "/entries",
+        headers=auth_headers,
+        json={"title": "Bad", "content": "Oops", "photo_data": "javascript:alert(1)"},
+    )
+    assert bad_photo.status_code == 422
+
+

@@ -3,14 +3,15 @@ import { LoaderCircle, Sparkles } from "lucide-react";
 
 import { getErrorMessage } from "../api/client";
 import type { MoodCreate } from "../types";
-import { Button, FieldError, Panel } from "./Primitives";
+import { Button, FieldError } from "./Primitives";
 
 const options = [
-  { score: 1, label: "Rough", face: "☁" },
-  { score: 2, label: "Low", face: "◔" },
-  { score: 3, label: "Okay", face: "◡" },
-  { score: 4, label: "Good", face: "☺" },
-  { score: 5, label: "Great", face: "✦" },
+  { score: 4, label: "Happy", face: "😊" },
+  { score: 4, label: "Calm", face: "😌" },
+  { score: 5, label: "Excited", face: "🤩" },
+  { score: 2, label: "Stressed", face: "😟" },
+  { score: 1, label: "Sad", face: "😢" },
+  { score: 1, label: "Angry", face: "😠" },
 ];
 
 export function MoodForm({
@@ -21,6 +22,7 @@ export function MoodForm({
   onSave: (payload: MoodCreate) => Promise<void>;
 }) {
   const [score, setScore] = useState<number | null>(null);
+  const [selectedMood, setSelectedMood] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
 
@@ -30,7 +32,7 @@ export function MoodForm({
       setError("Choose the number that feels closest today.");
       return;
     }
-    const selected = options.find((option) => option.score === score);
+    const selected = options.find((option) => option.label === selectedMood);
     if (!selected) return;
     setError("");
     try {
@@ -41,6 +43,7 @@ export function MoodForm({
         note: note.trim() || null,
       });
       setScore(null);
+      setSelectedMood(null);
       setNote("");
     } catch (cause) {
       setError(getErrorMessage(cause));
@@ -48,20 +51,20 @@ export function MoodForm({
   }
 
   return (
-    <Panel>
-      <div className="mb-5 flex items-start gap-3">
-        <div className="grid h-10 w-10 place-items-center rounded-xl bg-terracotta-light/25 text-terracotta">
+    <div className="mood-form-inner">
+      <div className="mood-form-intro">
+        <div className="mood-form-icon">
           <Sparkles className="h-5 w-5" />
         </div>
         <div>
-          <h2 className="font-display text-xl text-ink">How are you feeling?</h2>
-          <p className="mt-1 text-sm text-muted">No right answer. Just notice where you are.</p>
+          <h3>Choose the feeling closest to today</h3>
+          <p>There’s no wrong answer. Check in with yourself.</p>
         </div>
       </div>
       <form onSubmit={submit}>
         <fieldset>
-          <legend className="sr-only">Choose a mood score from 1 to 5</legend>
-          <div className="grid grid-cols-5 gap-2">
+          <legend className="sr-only">Choose your mood</legend>
+          <div className="mood-choice-grid">
             {options.map((option) => (
               <button
                 key={option.score}
@@ -69,21 +72,21 @@ export function MoodForm({
                 aria-pressed={score === option.score}
                 onClick={() => {
                   setScore(option.score);
+                  setSelectedMood(option.label);
                   setError("");
                 }}
-                className={`flex min-h-[86px] flex-col items-center justify-center gap-1 rounded-xl border text-center transition ${score === option.score ? "border-forest bg-sage text-forest ring-2 ring-forest/15" : "border-line bg-white text-muted hover:border-forest/40 hover:bg-sand"}`}
+                className={`mood-choice ${selectedMood === option.label ? "selected" : ""}`}
               >
-                <span aria-hidden="true" className="text-xl leading-none">
+                <span aria-hidden="true" className="mood-choice-emoji">
                   {option.face}
                 </span>
-                <span className="text-sm font-bold">{option.score}</span>
-                <span className="hidden text-[10px] sm:block">{option.label}</span>
+                <span className="mood-choice-label">{option.label}</span>
               </button>
             ))}
           </div>
         </fieldset>
-        <label htmlFor="mood-note" className="mt-5 block text-sm font-semibold text-ink">
-          A note <span className="font-normal text-muted">(optional)</span>
+        <label htmlFor="mood-note" className="mood-note-label">
+          Add a note <span>(optional)</span>
           <textarea
             id="mood-note"
             rows={3}
@@ -91,16 +94,16 @@ export function MoodForm({
             value={note}
             onChange={(event) => setNote(event.target.value)}
             placeholder="What might be shaping your mood today?"
-            className="mt-2 w-full resize-y rounded-xl border border-line bg-white px-3.5 py-3 text-sm leading-6 font-normal outline-none placeholder:text-muted/70 focus:border-forest focus:ring-4 focus:ring-forest/10"
+            className="mood-note-input"
           />
         </label>
         {error && <FieldError>{error}</FieldError>}
-        <div className="mt-4 flex justify-end">
+        <div className="mood-form-actions">
           <Button type="submit" disabled={saving}>
-            {saving && <LoaderCircle className="h-4 w-4 animate-spin" />}Save today’s check-in
+            {saving && <LoaderCircle className="h-4 w-4 animate-spin" />}Save mood check-in
           </Button>
         </div>
       </form>
-    </Panel>
+    </div>
   );
 }

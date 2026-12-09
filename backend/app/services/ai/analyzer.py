@@ -91,7 +91,9 @@ def analyze_entry_sentiment(title: str, content: str) -> tuple[str, float]:
 
 def extract_themes(entries: list[DiaryEntry], tasks: list[Task]) -> list[str]:
     counts: Counter[str] = Counter()
-    corpus = [f"{e.title} {e.content}" for e in entries] + [f"{t.title} {t.description or ''}" for t in tasks]
+    corpus = [
+        f"{e.title} {e.content} {' '.join(getattr(e, 'tags', None) or [])}" for e in entries
+    ] + [f"{t.title} {t.description or ''}" for t in tasks]
     for doc in corpus:
         words = set(_tokenize(doc))
         for theme, keywords in THEME_KEYWORDS.items():

@@ -10,6 +10,7 @@ import { ThemeProvider } from "./hooks/useTheme";
 import { AssistantPage } from "./pages/AssistantPage";
 import { LoginPage, RegisterPage } from "./pages/AuthPages";
 import { CalendarPage } from "./pages/CalendarPage";
+import { CalendarDayPage } from "./pages/CalendarDayPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { DiaryPage } from "./pages/DiaryPage";
 import { InsightsPage } from "./pages/InsightsPage";
@@ -38,6 +39,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
                   <Route path="tasks" element={<TasksPage />} />
                   <Route path="mood" element={<MoodPage />} />
                   <Route path="calendar" element={<CalendarPage />} />
+                  <Route path="calendar/day/:date" element={<CalendarDayPage />} />
                   <Route path="assistant" element={<AssistantPage />} />
                   <Route path="insights" element={<InsightsPage />} />
                   <Route path="settings" element={<SettingsPage />} />
