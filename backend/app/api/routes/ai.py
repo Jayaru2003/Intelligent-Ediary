@@ -26,7 +26,11 @@ def _load_records(db: DbSession, user_id: str) -> tuple[list[DiaryEntry], list[M
     entries = list(
         db.scalars(
             select(DiaryEntry)
-            .where(DiaryEntry.user_id == user_id, DiaryEntry.is_deleted.is_(False))
+            .where(
+                DiaryEntry.user_id == user_id,
+                DiaryEntry.is_deleted.is_(False),
+                DiaryEntry.is_draft.is_(False),
+            )
             .order_by(DiaryEntry.created_at.desc())
         ).all()
     )

@@ -26,12 +26,14 @@ def search_all(
         .order_by(DiaryEntry.created_at.desc())
     ).all()
     for entry in entries:
-        if term in entry.title.lower() or term in entry.content.lower():
+        tags_text = " ".join(entry.tags or []).lower()
+        if term in entry.title.lower() or term in entry.content.lower() or term in tags_text:
+            prefix = "[Draft] " if entry.is_draft else ""
             results.append(
                 SearchResultItem(
                     kind="entry",
                     id=entry.id,
-                    title=entry.title or "Untitled reflection",
+                    title=f"{prefix}{entry.title or 'Untitled reflection'}",
                     snippet=entry.content[:140],
                     route="/diary",
                     created_at=entry.created_at,
