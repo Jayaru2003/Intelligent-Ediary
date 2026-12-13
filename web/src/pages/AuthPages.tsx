@@ -1,8 +1,13 @@
 import { useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
-import { register } from "../api/auth";
-import { LoginForm, RegisterForm } from "../components/AuthForms";
+import { forgotPassword, register, resetPassword } from "../api/auth";
+import {
+  ForgotPasswordForm,
+  LoginForm,
+  RegisterForm,
+  ResetPasswordForm,
+} from "../components/AuthForms";
 import { useAuth } from "../hooks/useAuth";
 import type { Credentials } from "../types";
 
@@ -12,7 +17,7 @@ interface LoginLocationState {
 }
 
 export function LoginPage() {
-  const { signIn } = useAuth();
+  const { signIn, isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const state = location.state as LoginLocationState | null;
@@ -28,20 +33,8 @@ export function LoginPage() {
     }
   }
 
-  return (
-    <>
-      <LoginForm onSubmit={handleLogin} submitting={submitting} notice={state?.notice} />
-      <p className="mt-6 text-center text-sm text-muted">
-        New here?{" "}
-        <Link
-          className="font-semibold text-forest underline-offset-4 hover:underline"
-          to="/register"
-        >
-          Create an account
-        </Link>
-      </p>
-    </>
-  );
+  if (isAuthenticated) return <Navigate to={state?.from?.pathname ?? "/"} replace />;
+  return <LoginForm onSubmit={handleLogin} submitting={submitting} notice={state?.notice} />;
 }
 
 export function RegisterPage() {
@@ -61,15 +54,44 @@ export function RegisterPage() {
     }
   }
 
+  return <RegisterForm onSubmit={handleRegister} submitting={submitting} />;
+}
+
+export function ForgotPasswordPage() {
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleForgot(email: string) {
+    setSubmitting(true);
+    try {
+      return await forgotPassword(email);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return <ForgotPasswordForm onSubmit={handleForgot} submitting={submitting} />;
+}
+
+export function ResetPasswordPage() {
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const token = params.get("token") ?? "";
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleReset(password: string) {
+    setSubmitting(true);
+    try {
+      await resetPassword(token, password);
+      navigate("/login", {
+        replace: true,
+        state: { notice: "Password updated. Sign in with your new password." },
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   return (
-    <>
-      <RegisterForm onSubmit={handleRegister} submitting={submitting} />
-      <p className="mt-6 text-center text-sm text-muted">
-        Already have an account?{" "}
-        <Link className="font-semibold text-forest underline-offset-4 hover:underline" to="/login">
-          Sign in
-        </Link>
-      </p>
-    </>
+    <ResetPasswordForm onSubmit={handleReset} submitting={submitting} hasToken={Boolean(token)} />
   );
 }

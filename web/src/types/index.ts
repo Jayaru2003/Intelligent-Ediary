@@ -128,6 +128,7 @@ export interface MoodUpdate {
 export interface Credentials {
   email: string;
   password: string;
+  remember_me?: boolean;
 }
 
 export interface MoodDayPoint {

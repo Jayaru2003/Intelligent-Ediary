@@ -3,13 +3,25 @@ import axios from "axios";
 export const TOKEN_KEY = "intelligent-ediary.token";
 export const USER_EMAIL_KEY = "intelligent-ediary.user-email";
 
+/** "Remember me" tokens live in localStorage; otherwise they end with the browser session. */
+export function getStoredToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY) ?? sessionStorage.getItem(TOKEN_KEY);
+}
+
+export function clearStoredAuth() {
+  for (const store of [localStorage, sessionStorage]) {
+    store.removeItem(TOKEN_KEY);
+    store.removeItem(USER_EMAIL_KEY);
+  }
+}
+
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || "http://localhost:8000",
   headers: { "Content-Type": "application/json" },
 });
 
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem(TOKEN_KEY);
+  const token = getStoredToken();
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
@@ -18,8 +30,7 @@ api.interceptors.response.use(
   (response) => response,
   (error: unknown) => {
     if (axios.isAxiosError(error) && error.response?.status === 401) {
-      localStorage.removeItem(TOKEN_KEY);
-      localStorage.removeItem(USER_EMAIL_KEY);
+      clearStoredAuth();
       if (window.location.pathname !== "/login") window.location.assign("/login");
     }
     return Promise.reject(error);
