@@ -14,14 +14,14 @@ htmlcov/
 !.env.example
 .idea/
 .vscode/
-
+.claude/
 # Frontend / mobile tooling
 node_modules/
 dist/
 .dart_tool/
 .flutter-plugins*
 build/
-/.clude/
+
 
 # Local databases and logs
 *.sqlite3

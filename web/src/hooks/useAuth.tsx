@@ -2,7 +2,7 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { login as loginRequest } from "../api/auth";
-import { TOKEN_KEY, USER_EMAIL_KEY } from "../api/client";
+import { clearStoredAuth, getStoredToken, TOKEN_KEY, USER_EMAIL_KEY } from "../api/client";
 import type { Credentials } from "../types";
 
 interface AuthContextValue {
@@ -16,20 +16,21 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
-  const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY));
-  const [email, setEmail] = useState(() => localStorage.getItem(USER_EMAIL_KEY));
+  const [token, setToken] = useState(getStoredToken);
+  const [email, setEmail] = useState(() => localStorage.getItem(USER_EMAIL_KEY) ?? sessionStorage.getItem(USER_EMAIL_KEY));
 
   async function signIn(credentials: Credentials) {
     const result = await loginRequest(credentials);
-    localStorage.setItem(TOKEN_KEY, result.access_token);
-    localStorage.setItem(USER_EMAIL_KEY, result.user.email);
+    clearStoredAuth();
+    const store = credentials.remember_me ? localStorage : sessionStorage;
+    store.setItem(TOKEN_KEY, result.access_token);
+    store.setItem(USER_EMAIL_KEY, result.user.email);
     setToken(result.access_token);
     setEmail(result.user.email);
   }
 
   function signOut() {
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(USER_EMAIL_KEY);
+    clearStoredAuth();
     setToken(null);
     setEmail(null);
     queryClient.clear();

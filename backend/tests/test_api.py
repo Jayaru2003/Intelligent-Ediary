@@ -196,3 +196,30 @@ def test_rich_diary_entry_fields_drafts_and_tags_search(client, auth_headers):
     assert bad_photo.status_code == 422
 
 
+
+
+def test_password_reset_flow(client, caplog):
+    register_and_login(client, "reset@example.com")
+    with caplog.at_level("WARNING"):
+        sent = client.post("/auth/forgot-password", json={"email": "reset@example.com"})
+    assert sent.status_code == 200
+    token = caplog.text.split("token=")[1].split()[0]
+
+    # Unknown emails get the same answer.
+    assert client.post("/auth/forgot-password", json={"email": "nobody@example.com"}).status_code == 200
+
+    done = client.post("/auth/reset-password", json={"token": token, "password": "brand-new-pass-1"})
+    assert done.status_code == 200
+    assert client.post("/auth/login", json={"email": "reset@example.com", "password": "brand-new-pass-1"}).status_code == 200
+    # The link is single-use.
+    reused = client.post("/auth/reset-password", json={"token": token, "password": "another-pass-12"})
+    assert reused.status_code == 400
+    assert client.post("/auth/reset-password", json={"token": "garbage", "password": "another-pass-12"}).status_code == 400
+
+
+def test_login_remember_me(client):
+    register_and_login(client, "keep@example.com")
+    response = client.post(
+        "/auth/login", json={"email": "keep@example.com", "password": "correct-horse-1", "remember_me": True}
+    )
+    assert response.status_code == 200
