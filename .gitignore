@@ -21,6 +21,7 @@ dist/
 .dart_tool/
 .flutter-plugins*
 build/
+/.clude/
 
 # Local databases and logs
 *.sqlite3
