@@ -1,43 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import {
-  BarChart3,
-  Bell,
-  BookOpen,
-  Bot,
-  CalendarDays,
-  CheckSquare,
-  Crown,
-  Home,
-  LogOut,
-  Menu,
-  Moon,
-  Search,
-  Settings,
-  Smile,
-  Sparkles,
-  Sun,
-  X,
-} from "lucide-react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { Bell, Menu, Moon, Search, Sparkles, Sun, X } from "lucide-react";
+import { Outlet, useLocation, useNavigate } from "react-router-dom";
 
 import { searchAll, updateProfile } from "../api/dashboard";
 import { useAuth } from "../hooks/useAuth";
 import { recordKeys, useDashboardSummary, useProfile } from "../hooks/useRecords";
 import { useTheme } from "../hooks/useTheme";
 import type { SearchResultItem } from "../types";
-import { BrandFeatherIcon, SidebarQuoteBackdrop } from "./Illustrations";
-
-const navigation = [
-  { to: "/", label: "Dashboard", icon: Home, end: true },
-  { to: "/diary", label: "My Diary", icon: BookOpen },
-  { to: "/mood", label: "Mood Tracker", icon: Smile },
-  { to: "/tasks", label: "Tasks", icon: CheckSquare },
-  { to: "/calendar", label: "Calendar", icon: CalendarDays },
-  { to: "/assistant", label: "AI Assistant", icon: Bot },
-  { to: "/insights", label: "Insights", icon: BarChart3 },
-  { to: "/settings", label: "Settings", icon: Settings },
-];
+import { Sidebar } from "./Sidebar";
 
 function fallbackName(email: string | null): string {
   if (!email) return "Friend";
@@ -68,10 +39,10 @@ export function AppShell() {
   const profileQuery = useProfile();
   const summaryQuery = useDashboardSummary();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const profile = profileQuery.data;
   const displayName = profile?.display_name ?? fallbackName(email);
-  const planLabel = profile?.plan_label ?? "Personal Journal";
   const notifications = summaryQuery.data?.notifications ?? [];
   const unreadCount = notifRead ? 0 : notifications.length;
 
@@ -80,6 +51,26 @@ export function AppShell() {
       setTheme(profile.theme);
     }
   }, [profile?.theme, setTheme]);
+
+  // Close the drawer whenever the route changes (e.g. via search results).
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [location.pathname]);
+
+  // Lock page scroll and allow Escape to close while the mobile drawer is open.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    function handleKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setMenuOpen(false);
+    }
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.body.style.overflow = previous;
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [menuOpen]);
 
   useEffect(() => {
     function handleOutsideClick(event: MouseEvent) {
@@ -127,111 +118,48 @@ export function AppShell() {
     }
   }
 
-  function sidebarContents() {
-    const initials = displayName
-      .split(" ")
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((s) => s[0]?.toUpperCase() ?? "")
-      .join("");
-
-    return (
-      <div className="flex h-full flex-col">
-        <div className="flex items-center justify-between px-2 pt-1">
-          <NavLink to="/" className="brand-mark" onClick={() => setMenuOpen(false)}>
-            <BrandFeatherIcon className="h-11 w-11 shrink-0" />
-            <span>
-              Intelligent
-              <br />
-              E-Diary
-              <small>Reflect · Plan · Grow</small>
-            </span>
-          </NavLink>
-          <button
-            onClick={() => setMenuOpen(false)}
-            className="grid h-9 w-9 place-items-center rounded-xl text-muted hover:bg-white/60 lg:hidden"
-            aria-label="Close navigation"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        <nav aria-label="Main navigation" className="mt-7 space-y-1.5">
-          {navigation.map(({ to, label, icon: Icon, end }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={end}
-              onClick={() => setMenuOpen(false)}
-              className={({ isActive }) => `app-nav-link ${isActive ? "active" : ""}`}
-            >
-              <Icon className="h-[19px] w-[19px] shrink-0" strokeWidth={1.9} />
-              <span>{label}</span>
-            </NavLink>
-          ))}
-        </nav>
-
-        <div className="sidebar-quote-card mt-auto">
-          <SidebarQuoteBackdrop className="sidebar-quote-bg" />
-          <p className="sidebar-quote-text">
-            “A better you
-            <br />
-            starts with a
-            <br />
-            single thought...”
-          </p>
-        </div>
-
-        <div className="sidebar-user-card">
-          <div className="sidebar-avatar" aria-hidden="true">
-            {initials || "S"}
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="sidebar-user-name truncate">{displayName}</p>
-            <p className="sidebar-user-tier truncate">
-              <span>{planLabel}</span>
-              <Crown className="inline h-3 w-3 text-amber-400" />
-            </p>
-          </div>
-          <button
-            onClick={logout}
-            title="Sign out"
-            aria-label="Sign out"
-            className="sidebar-logout-btn"
-          >
-            <LogOut className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="ediary-shell min-h-screen lg:flex">
-      <aside className="app-sidebar fixed inset-y-0 left-0 z-20 hidden w-[258px] flex-col border-r px-4 py-5 lg:flex">
-        {sidebarContents()}
+    <div className="ediary-shell min-h-screen">
+      {/* Desktop (full) and tablet (compact) sidebar */}
+      <aside className="app-sidebar sb-fixed" aria-label="Sidebar">
+        <Sidebar displayName={displayName} onLogout={logout} />
       </aside>
 
-      {menuOpen && (
-        <div className="fixed inset-0 z-40 lg:hidden">
-          <button
-            aria-label="Close navigation"
-            className="absolute inset-0 bg-ink/35 backdrop-blur-[1px]"
-            onClick={() => setMenuOpen(false)}
+      {/* Mobile slide-out drawer */}
+      <div
+        className={`sb-drawer${menuOpen ? " is-open" : ""}`}
+        aria-hidden={!menuOpen}
+        inert={!menuOpen}
+      >
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label="Close navigation"
+          className="sb-drawer-overlay"
+          onClick={() => setMenuOpen(false)}
+        />
+        <aside
+          className="app-sidebar sb-drawer-panel"
+          aria-label="Sidebar"
+          role="dialog"
+          aria-modal="true"
+        >
+          <Sidebar
+            displayName={displayName}
+            onLogout={logout}
+            onNavigate={() => setMenuOpen(false)}
+            onClose={() => setMenuOpen(false)}
           />
-          <aside className="app-sidebar relative flex h-full w-[min(84vw,290px)] flex-col px-4 py-5 shadow-2xl">
-            {sidebarContents()}
-          </aside>
-        </div>
-      )}
+        </aside>
+      </div>
 
-      <div className="min-w-0 flex-1 lg:pl-[258px]">
+      <div className="app-content min-w-0">
         <header className="app-topbar sticky top-0 z-10 flex h-[74px] items-center justify-between gap-4 px-4 backdrop-blur-md sm:px-7">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <button
               onClick={() => setMenuOpen(true)}
               aria-label="Open navigation"
-              className="topbar-icon-btn grid h-10 w-10 shrink-0 place-items-center rounded-xl lg:hidden"
+              className="topbar-icon-btn sb-menu-btn shrink-0"
             >
               <Menu className="h-5 w-5" />
             </button>

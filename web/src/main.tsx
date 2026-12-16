@@ -13,8 +13,10 @@ import { CalendarPage } from "./pages/CalendarPage";
 import { CalendarDayPage } from "./pages/CalendarDayPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { DiaryPage } from "./pages/DiaryPage";
+import { HelpPage } from "./pages/HelpPage";
 import { InsightsPage } from "./pages/InsightsPage";
 import { MoodPage } from "./pages/MoodPage";
+import { ReportsPage } from "./pages/ReportsPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { TasksPage } from "./pages/TasksPage";
 import "./styles.css";
@@ -44,7 +46,9 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
                   <Route path="calendar/day/:date" element={<CalendarDayPage />} />
                   <Route path="assistant" element={<AssistantPage />} />
                   <Route path="insights" element={<InsightsPage />} />
+                  <Route path="reports" element={<ReportsPage />} />
                   <Route path="settings" element={<SettingsPage />} />
+                  <Route path="help" element={<HelpPage />} />
                 </Route>
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />
